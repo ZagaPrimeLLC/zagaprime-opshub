@@ -81,6 +81,49 @@ flowchart LR
 
 ## Develop
 
+### Ezra PR synchronization
+
+Set `GITHUB_TOKEN` on the server with read access to pull requests for the
+repositories Ezra handles. Private/unreadable PRs remain open for review.
+Non-GitHub links cannot establish completion; use the explicit Mark done control
+after reviewing work GitHub cannot report.
+
+Automatic synchronization runs with [Next.js after](https://nextjs.org/docs/app/api-reference/functions/after)
+after the Ezra page or worker queue response. Reload or refresh to see completed
+updates. The authenticated Sync with GitHub button checks the next batch directly.
+Each run handles up to 50 jobs with a 12-second GitHub-work budget, 3-second request
+and body timeout, and at most four GitHub requests in flight. A persistent cursor
+continues through later jobs and wraps back to retry open/failed ones. Large queues
+need multiple runs; the UI reports partial, unreadable, failed and conflicting work.
+
+The existing `kb` table stores `ezra.pr_sync.v2`, a cursor and an expiring 90-second
+lease shared across instances. Automatic runs are throttled to one per minute;
+manual sync bypasses the throttle but cannot bypass an active lease. An interrupted
+run becomes eligible after the lease expires. No new schema migration is required.
+Job completion and its linked stack-news update are one atomic SQL statement.
+Failures leave the job eligible for retry. Concurrent user/worker edits are not
+overwritten, and repeated runs cannot append duplicate completion notes.
+
+Verification (synthetic data only):
+
+```bash
+npm test
+# Use a disposable LOCAL PostgreSQL database, never the application database:
+OPSHUB_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:55436/opshub_test npm run test:integration
+npm run build
+```
+
+The integration suite creates/removes a process-specific schema and tests linked
+update rollback/retry, more than 50 jobs, transport/body deadlines, concurrent
+syncs, crash recovery, stale edits and malformed results. Never supply production
+database credentials. Before production rollout, verify the scoped app role can
+update its existing kb, ezra_queue and stack_news tables and the GitHub token can
+read the intended private repositories. Preview checks do not prove those grants.
+
+Rollback: redeploy the previous release; the additional kb key is inert there.
+Already completed job statuses are data changes and are not reverted by deploying
+old code. Review their sync notes before any deliberate manual correction.
+
 ```bash
 npm install
 npm run dev        # http://localhost:3000
@@ -93,3 +136,4 @@ npm run dev        # http://localhost:3000
 <div align="center">
 <sub>Built by <a href="https://www.zagaprime.com">ZagaPrime Technologies</a> · © 2026 ZagaPrime LLC</sub>
 </div>
+

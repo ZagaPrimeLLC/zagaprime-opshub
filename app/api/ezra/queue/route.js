@@ -1,10 +1,11 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { q } from '@/lib/db';
 import { SCHEMA } from '@/lib/entities';
 import { retryEzraJob } from '@/lib/ezra';
 import { syncEzraPrs } from '@/lib/ezra-sync';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 // The Ezra fix queue. The dashboard (signed-in session) queues jobs with "Fix with Ezra";
 // the Ezra agent (NEWS_INGEST_TOKEN bearer) picks them up, works them, and reports back.
@@ -45,8 +46,8 @@ async function recordWorkerCheck(req) {
 export async function GET(req) {
   const status = new URL(req.url).searchParams.get('status') || 'open';
   await recordWorkerCheck(req);
-  // Each poll also reconciles PRs Kzee has merged or closed (throttled to once a minute).
-  await syncEzraPrs().catch(() => {});
+  // Continue after sending the queue response, with a shared minute throttle.
+  after(() => syncEzraPrs().catch(() => console.error('Ezra PR sync failed; retry available')));
   try {
     let r;
     if (status === 'all') r = await q(`select * from ${SCHEMA}.ezra_queue order by requested_at desc limit 100`);
@@ -128,3 +129,4 @@ export async function PATCH(req) {
     return fail(e);
   }
 }
+

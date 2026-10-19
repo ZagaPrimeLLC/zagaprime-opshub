@@ -142,7 +142,13 @@ export default function EzraView({ initial }) {
       const res = await fetch('/api/ezra/sync', { method: 'POST' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Sync failed');
-      setSyncMsg(data.updated ? `${data.updated} job${data.updated > 1 ? 's' : ''} updated from GitHub.` : `Checked ${data.checked} open PR job${data.checked === 1 ? '' : 's'}; nothing merged or closed yet.`);
+      setSyncMsg(data.unavailable ? 'The Ezra queue is not available yet.'
+        : data.skipped ? 'Another sync is running. Refresh shortly or try again.'
+        : `Checked ${data.checked} jobs; ${data.updated} updated.`
+          + (data.unreadable ? ` ${data.unreadable} need readable GitHub links or manual review.` : '')
+          + (data.errors ? ` ${data.errors} could not be saved and will be retried.` : '')
+          + (data.conflicts ? ` ${data.conflicts} changed during sync and were left untouched.` : '')
+          + (data.partial ? ' More jobs remain; the next sync continues from here.' : ''));
       await refresh();
     } catch (e) { setErr(e.message); }
     setSyncing(false);
@@ -221,3 +227,4 @@ export default function EzraView({ initial }) {
     </>
   );
 }
+
